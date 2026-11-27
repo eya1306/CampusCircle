@@ -1,0 +1,133 @@
+{
+  "rules": {
+    "users": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        "name": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "email": { ".validate": "newData.isString()" },
+        "university": { ".validate": "newData.isString() && newData.val().length <= 120" },
+        "major": { ".validate": "newData.isString() && newData.val().length <= 120" },
+        "year": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "bio": { ".validate": "newData.isString() && newData.val().length <= 300" },
+        "availability": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "profileImage": { ".validate": "newData.isString() && newData.val().length <= 750000" },
+        "pushToken": { ".validate": "newData.isString() && newData.val().length <= 300" },
+        "isActive": { ".validate": "newData.isBoolean()" }
+      }
+    },
+
+    "communities": {
+      ".read": "auth != null",
+      "$communityId": {
+        ".write": "auth != null && ((!data.exists() && newData.child('createdBy').val() === auth.uid && newData.child('members').child(auth.uid).child('role').val() === 'organizer') || (data.exists() && data.child('members').child(auth.uid).child('role').val() === 'organizer'))",
+        ".validate": "!newData.exists() || (newData.hasChildren(['name', 'category', 'description', 'isPublic', 'createdBy', 'createdAt', 'members']) && newData.child('name').isString() && newData.child('name').val().length >= 3 && newData.child('name').val().length <= 60 && (newData.child('category').val() === 'club' || newData.child('category').val() === 'course' || newData.child('category').val() === 'study_group') && newData.child('isPublic').isBoolean())",
+        "members": {
+          "$memberId": {
+            ".write": "auth != null && $memberId === auth.uid && data.exists() && !newData.exists()",
+            ".validate": "!newData.exists() || ((newData.child('role').val() === 'organizer' || newData.child('role').val() === 'member') && newData.child('joinedAt').isNumber())"
+          }
+        }
+      }
+    },
+
+    "joinRequests": {
+      "$communityId": {
+        ".read": "auth != null && root.child('communities').child($communityId).child('members').child(auth.uid).child('role').val() === 'organizer'",
+        ".write": "auth != null && !newData.exists() && root.child('communities').child($communityId).child('members').child(auth.uid).child('role').val() === 'organizer'",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && ((auth.uid === $uid && ((!data.exists() && newData.exists() && root.child('communities').child($communityId).child('isPublic').val() === true) || (data.exists() && !newData.exists()))) || (!newData.exists() && root.child('communities').child($communityId).child('members').child(auth.uid).child('role').val() === 'organizer'))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['userId', 'userName', 'createdAt']) && newData.child('userId').val() === $uid && newData.child('userName').isString() && newData.child('createdAt').isNumber())"
+        }
+      }
+    },
+
+    "messages": {
+      "$communityId": {
+        ".read": "auth != null && root.child('communities').child($communityId).child('members').child(auth.uid).exists()",
+        ".write": "auth != null && !newData.exists() && root.child('communities').child($communityId).child('members').child(auth.uid).child('role').val() === 'organizer'",
+        ".indexOn": ["createdAt"],
+        "$messageId": {
+          ".write": "auth != null && !data.exists() && newData.exists() && root.child('communities').child($communityId).child('members').child(auth.uid).exists() && newData.child('sender').val() === auth.uid",
+          ".validate": "newData.hasChildren(['sender', 'senderName', 'text', 'createdAt']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 2000 && newData.child('createdAt').isNumber() && (!newData.child('fileUrl').exists() || (newData.child('fileUrl').isString() && newData.child('fileUrl').val().length <= 6000000))"
+        }
+      }
+    },
+
+    "lastMessages": {
+      "$communityId": {
+        ".read": "auth != null && root.child('communities').child($communityId).child('members').child(auth.uid).exists()",
+        ".write": "auth != null && ((newData.exists() && root.child('communities').child($communityId).child('members').child(auth.uid).exists()) || (!newData.exists() && root.child('communities').child($communityId).child('members').child(auth.uid).child('role').val() === 'organizer'))"
+      }
+    },
+
+    "sessions": {
+      "$communityId": {
+        ".read": "auth != null && (root.child('communities').child($communityId).child('isPublic').val() === true || root.child('communities').child($communityId).child('members').child(auth.uid).exists())",
+        ".write": "auth != null && root.child('communities').child($communityId).child('members').child(auth.uid).child('role').val() === 'organizer'",
+        "$sessionId": {
+          ".validate": "!newData.exists() || (newData.hasChildren(['title', 'startsAt', 'createdBy', 'createdAt']) && newData.child('title').isString() && newData.child('title').val().length > 0 && newData.child('startsAt').isNumber())",
+          "rsvps": {
+            "$uid": {
+              ".write": "auth != null && $uid === auth.uid && root.child('communities').child($communityId).child('members').child(auth.uid).exists()",
+              ".validate": "!newData.exists() || newData.val() === 'going' || newData.val() === 'maybe' || newData.val() === 'not_going'"
+            }
+          }
+        }
+      }
+    },
+
+    "directChats": {
+      "$chatId": {
+        ".read": "auth != null && ($chatId.beginsWith(auth.uid + '_') || $chatId.endsWith('_' + auth.uid))",
+        "messages": {
+          ".indexOn": ["createdAt"],
+          "$messageId": {
+            ".write": "auth != null && !data.exists() && newData.exists() && ($chatId.beginsWith(auth.uid + '_') || $chatId.endsWith('_' + auth.uid)) && newData.child('sender').val() === auth.uid",
+            ".validate": "newData.hasChildren(['sender', 'senderName', 'text', 'createdAt']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 2000 && newData.child('createdAt').isNumber() && (!newData.child('fileUrl').exists() || (newData.child('fileUrl').isString() && newData.child('fileUrl').val().length <= 6000000))"
+          }
+        },
+        "typing": {
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid && ($chatId.beginsWith(auth.uid + '_') || $chatId.endsWith('_' + auth.uid))",
+            ".validate": "newData.isBoolean()"
+          }
+        }
+      }
+    },
+
+    "userChats": {
+      "$uid": {
+        ".read": "auth != null && $uid === auth.uid",
+        ".write": "auth != null && $uid === auth.uid && !newData.exists()",
+        "$chatId": {
+          ".write": "auth != null && ($chatId.beginsWith(auth.uid + '_') || $chatId.endsWith('_' + auth.uid)) && ($chatId.beginsWith($uid + '_') || $chatId.endsWith('_' + $uid))"
+        }
+      }
+    },
+
+    "unread": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && !newData.exists()",
+        "$chatKey": {
+          ".write": "auth != null && (auth.uid === $uid || (newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0)))",
+          ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 0)"
+        }
+      }
+    },
+
+    "notifications": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && !newData.exists()",
+        ".indexOn": ["createdAt"],
+        "$notifId": {
+          ".write": "auth != null && (auth.uid === $uid || (!data.exists() && newData.exists()))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['type', 'title', 'body', 'read', 'createdAt']) && newData.child('title').isString() && newData.child('body').isString() && newData.child('read').isBoolean() && newData.child('createdAt').isNumber())"
+        }
+      }
+    }
+  }
+}
